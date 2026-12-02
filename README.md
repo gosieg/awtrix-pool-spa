@@ -8,13 +8,12 @@ A native on-device Berry script for [AWTRIX NG](https://github.com/Blueforcer/aw
 - **Static Multi-Line Layout (No Scrolling):**
   - **Tall Displays (TC002, 52×16):** Renders Header on Line 1 (`Pool:` / `Spa:`) and Temperatures on Line 2 (`[cur]° -> [target]°`).
   - **Standard Displays (TC001, 32×8):** Uses an embedded 3×5 micro-font to render header on the top row and `[cur]°->[target]°` cleanly on the bottom row, completely eliminating text scrolling.
-- **Smart Color Cues:**
-  - Target temperature in **Orange**.
-  - Current temperature in **Cyan Blue** while heating up.
-  - Current temperature turns **Orange** once target is achieved.
-  - Inactive/standby temperature in **Cyan Blue**.
-  - `"PUMP OFF"` in dim gray when pumps are not running.
-- **Dynamic Rotation Duration:** Extends screen time from 7s to 12s when actively heating.
+- **Auto-Hide When Idle (`should_show()`):** Automatically stays hidden from the clock rotation whenever both heaters and the chiller are off.
+- **State-Aware Animations & Pixel Art (v4.1):**
+  - **Heating (Pool / Spa):** Flickering animated flame, rising steam wisps, animated flowing heat arrow (`cur° → target°`), and a warm ember shimmer bar along the bottom edge.
+  - **Target Reached (Ready):** Current temperature turns **Orange**, paired with twinkling golden sparkles and warm rising steam.
+  - **Pool Chiller On:** Cool cyan status with a twinkling/rotating pixel snowflake, drifting frost flakes, and an icy cyan bottom shimmer.
+- **12s Display Duration:** Gives plenty of time to read live heating/chilling progress in rotation.
 
 ---
 

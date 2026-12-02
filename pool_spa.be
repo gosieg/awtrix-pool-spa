@@ -1,7 +1,7 @@
 # @name Pool & Spa Monitor
-# @desc Live pool & spa display with heating and chiller states
+# @desc Live pool & spa heating/chiller display with animated pixel art
 # @author Assistant
-# @version 3.2
+# @version 4.1
 
 import json
 
@@ -75,6 +75,17 @@ class PoolSpaMonitor
         end)
     end
 
+    # Only show in app rotation when a heater or chiller is active
+    def should_show()
+        return self.spa_heat || self.pool_heat || self.pool_chiller
+    end
+
+    def px(x, y, col)
+        if x >= 0 && x < width() && y >= 0 && y < height()
+            pixel(x, y, col)
+        end
+    end
+
     # Helper to draw a string with 3x5 pixel font at (x, y)
     def draw_tiny(x, y, s, col)
         var cur_x = x
@@ -86,7 +97,7 @@ class PoolSpaMonitor
                     var col_bits = glyph[col_idx]
                     for row_idx: 0 .. 4
                         if (col_bits & (1 << row_idx)) != 0
-                            pixel(cur_x + col_idx, y + row_idx, col)
+                            self.px(cur_x + col_idx, y + row_idx, col)
                         end
                     end
                 end
@@ -99,63 +110,271 @@ class PoolSpaMonitor
     end
 
     def duration()
-        if (self.pool_pump && (self.pool_heat || self.pool_chiller)) || (self.spa_pump && self.spa_heat)
-            return 12000
-        end
-        return 7000
+        return 12000
     end
+
+    # -----------------------------------------------------------------
+    # ANIMATION & DECORATION HELPERS (52x16 TC002)
+    # -----------------------------------------------------------------
+
+    # Animated flickering flame (7x7) at (ox, oy)
+    def draw_flame_large(ox, oy, t)
+        var f = (t / 95) % 6
+        var sway = ((t / 140) % 3) - 1 # -1, 0, +1
+
+        var red    = 0xDD2200
+        var orange = 0xFF6600
+        var amber  = 0xFFAA00
+        var yellow = 0xFFEE44
+        var core   = 0xFFFFCC
+
+        # Base of flame (y = oy+5..oy+6)
+        rect_fill(ox + 1, oy + 5, 5, 1, orange)
+        rect_fill(ox + 2, oy + 6, 3, 1, red)
+
+        # Mid body (y = oy+3..oy+4)
+        rect_fill(ox + 1, oy + 4, 5, 1, (f % 2 == 0) ? orange : amber)
+        rect_fill(ox + 2, oy + 3, 3, 1, amber)
+
+        # Hot glowing core
+        rect_fill(ox + 2, oy + 4, 3, 2, yellow)
+        self.px(ox + 3, oy + 5, core)
+
+        # Swaying upper tongues (y = oy+1..oy+2)
+        self.px(ox + 3 + sway, oy + 2, (f % 2 == 0) ? yellow : amber)
+        self.px(ox + 3,        oy + 2, amber)
+        self.px(ox + 3 + sway, oy + 1, orange)
+
+        # Side flicker pixels
+        if f == 0 || f == 3
+            self.px(ox + 1, oy + 3, red)
+        elif f == 2 || f == 5
+            self.px(ox + 5, oy + 3, red)
+        end
+
+        # Occasional rising ember spark at y = oy
+        if f == 1 || f == 4
+            self.px(ox + 3 + sway, oy, 0xFF4400)
+        end
+    end
+
+    # Rising steam wisps across top-right (for Spa/Pool heating & Ready)
+    def draw_rising_steam(x_start, count, spacing, t, warm)
+        var step = (t / 210) % 6
+        var col_hi  = warm ? 0xFFCC66 : 0xAADDFF
+        var col_mid = warm ? 0xAA5511 : 0x3377AA
+        var col_dim = warm ? 0x442200 : 0x113355
+
+        for i : 0 .. (count - 1)
+            var base_x = x_start + i * spacing
+            var p = (step + i * 2) % 6
+            var y = 6 - p
+            var wobble = (p == 2 || p == 3) ? 1 : 0
+            if y >= 1 && y <= 6
+                var c = (p <= 1) ? col_hi : ((p <= 3) ? col_mid : col_dim)
+                self.px(base_x + wobble, y, c)
+                if y + 1 <= 6
+                    self.px(base_x, y + 1, col_dim)
+                end
+            end
+        end
+    end
+
+    # Animated heating arrow (8px wide, rows y..y+4) pulsing left-to-right
+    def draw_heat_arrow(ox, oy, t, ready)
+        var step = (t / 170) % 4
+        var dim_c = ready ? 0x663300 : 0x555555
+        var lit_c = ready ? 0xFFCC33 : 0xFF8800
+        var tip_c = ready ? 0xFFFF99 : 0xFFFFFF
+
+        var c0 = (step == 0) ? lit_c : dim_c
+        var c1 = (step == 1) ? lit_c : dim_c
+        var c2 = (step == 2) ? lit_c : dim_c
+        var ch = (step == 3) ? tip_c : lit_c
+
+        self.px(ox,     oy + 2, c0)
+        self.px(ox + 1, oy + 2, c0)
+        self.px(ox + 2, oy + 2, c1)
+        self.px(ox + 3, oy + 2, c1)
+        self.px(ox + 4, oy + 2, c2)
+        self.px(ox + 5, oy + 2, ch)
+
+        # Arrowhead at ox+5..ox+7
+        self.px(ox + 5, oy + 0, ch)
+        self.px(ox + 6, oy + 1, ch)
+        self.px(ox + 7, oy + 2, ch)
+        self.px(ox + 6, oy + 3, ch)
+        self.px(ox + 5, oy + 4, ch)
+    end
+
+    # Animated twinkling Ready sparkles in top-right (when cur >= target)
+    def draw_ready_sparkles(t)
+        var p = (t / 180) % 4
+        var gold   = 0xFFBB22
+        var bright = 0xFFFFCC
+        var dim    = 0x663300
+
+        var cx = 46
+        var cy = 3
+        self.px(cx, cy, bright)
+        if p == 0 || p == 2
+            self.px(cx - 1, cy, gold)
+            self.px(cx + 1, cy, gold)
+            self.px(cx, cy - 1, gold)
+            self.px(cx, cy + 1, gold)
+            self.px(cx - 2, cy, dim)
+            self.px(cx + 2, cy, dim)
+            self.px(cx, cy - 2, dim)
+            self.px(cx, cy + 2, dim)
+        else
+            self.px(cx - 1, cy - 1, gold)
+            self.px(cx + 1, cy - 1, gold)
+            self.px(cx - 1, cy + 1, gold)
+            self.px(cx + 1, cy + 1, gold)
+            self.px(cx - 1, cy, bright)
+            self.px(cx + 1, cy, bright)
+            self.px(cx, cy - 1, bright)
+            self.px(cx, cy + 1, bright)
+        end
+
+        self.px(39, 1, (p == 1) ? bright : dim)
+        self.px(41, 5, (p == 3) ? gold   : dim)
+        self.px(50, 6, (p == 0) ? gold   : dim)
+    end
+
+    # Subtle 1px animated shimmer bar along bottom row (y = 15)
+    def draw_bottom_shimmer(t, col_base, col_hi)
+        var w = width()
+        var pos = (t / 70) % w
+        for x : 0 .. (w - 1)
+            var d = x - pos
+            if d < 0 d = -d end
+            if d <= 2
+                self.px(x, 15, col_hi)
+            elif (x % 2) == 0
+                self.px(x, 15, col_base)
+            end
+        end
+    end
+
+    # Animated twinkling/rotating 9x9 Snowflake + falling frost at (cx, cy)
+    def draw_snowflake_large(cx, cy, t)
+        var phase = (t / 240) % 4
+        var ice_hi  = 0xFFFFFF
+        var ice_mid = 0x00E5FF
+        var ice_dim = 0x0066AA
+
+        self.px(cx, cy, ice_hi)
+
+        # Cardinal arms (length 3)
+        var c_arm = (phase == 0 || phase == 2) ? ice_mid : ice_hi
+        for d : 1 .. 3
+            self.px(cx - d, cy, c_arm)
+            self.px(cx + d, cy, c_arm)
+            self.px(cx, cy - d, c_arm)
+            self.px(cx, cy + d, c_arm)
+        end
+
+        # Diagonal arms (length 2, alternating brightness for shimmer/spin feel)
+        var d_arm = (phase == 1 || phase == 3) ? ice_hi : ice_dim
+        for d : 1 .. 2
+            self.px(cx - d, cy - d, d_arm)
+            self.px(cx + d, cy - d, d_arm)
+            self.px(cx - d, cy + d, d_arm)
+            self.px(cx + d, cy + d, d_arm)
+        end
+
+        # Crystal tips
+        if phase == 0 || phase == 2
+            self.px(cx - 2, cy - 1, ice_dim)
+            self.px(cx + 2, cy + 1, ice_dim)
+            self.px(cx + 1, cy - 2, ice_dim)
+            self.px(cx - 1, cy + 2, ice_dim)
+        else
+            self.px(cx - 2, cy + 1, ice_dim)
+            self.px(cx + 2, cy - 1, ice_dim)
+            self.px(cx - 1, cy - 2, ice_dim)
+            self.px(cx + 1, cy + 2, ice_dim)
+        end
+
+        # Gently falling frost flakes below snowflake
+        var fy1 = 10 + ((t / 300) % 5)
+        var fy2 = 10 + (((t / 300) + 2) % 5)
+        self.px(cx - 3, fy1, (fy1 < 14) ? ice_mid : ice_dim)
+        self.px(cx + 2, fy2, (fy2 < 14) ? ice_hi  : ice_dim)
+    end
+
+    # -----------------------------------------------------------------
+    # MAIN DRAW LOOP
+    # -----------------------------------------------------------------
 
     def draw()
         clear()
 
-        var ORANGE = 0xFF7700
-        var CYAN   = 0x00E5FF
-        var WHITE  = 0xFFFFFF
-        var GRAY   = 0x777777
-
-        # 1. Both pumps off
-        if !self.pool_pump && !self.spa_pump
-            if height() >= 16
-                text(1, 6, "POOL PUMP", GRAY)
-                text(1, 14, "OFF", GRAY)
-            else
-                text(1, 6, "PUMP OFF", GRAY)
-            end
+        # Hidden in rotation via should_show(); keep blank if manually selected while idle
+        if !self.should_show()
             return
         end
 
-        # Spa takes priority if running, otherwise Pool
-        var is_spa = self.spa_pump
+        var t = now_ms()
+        var ORANGE = 0xFF7700
+        var CYAN   = 0x00E5FF
+        var WHITE  = 0xFFFFFF
+
+        # Priority: Spa heating > Pool heating > Pool chilling
+        var is_spa = self.spa_heat
+        var is_heating = self.spa_heat || self.pool_heat
+        var is_chilling = !is_heating && self.pool_chiller
+
         var name = is_spa ? "Spa:" : "Pool:"
         var cur_temp = is_spa ? self.spa_temp : self.pool_temp
         var target_temp = is_spa ? self.spa_target : self.pool_target
-        var is_heating = is_spa ? self.spa_heat : self.pool_heat
-        var is_chilling = !is_spa && self.pool_pump && self.pool_chiller
+        var is_ready = is_heating && cur_temp >= target_temp
 
         # Current temperature is WHITE unless heating and reached target temp (then turns ORANGE)
-        var cur_color = (is_heating && cur_temp >= target_temp) ? ORANGE : WHITE
+        var cur_color = is_ready ? ORANGE : WHITE
 
         # -------------------------------------------------------------
         # Case A: TALL DISPLAY (TC002, 52x16)
         # -------------------------------------------------------------
         if height() >= 16
             if is_chilling
-                # Chiller is ON: Line 1 = "Pool: [cur]°", Line 2 = "Chiller on" (in cool cyan)
-                text(1, 6, "Pool: ", WHITE)
-                text(33, 6, str(cur_temp) + "°", WHITE)
-                text(1, 14, "Chiller on", CYAN)
+                # Chiller is ON: Line 1 = "Pool: [cur]°", Line 2 = "Chiller On" (cyan) + Snowflake
+                text(1, 6, "Pool: " + str(cur_temp) + "°", WHITE)
+                text(1, 14, "Chiller On", CYAN)
+                self.draw_snowflake_large(46, 5, t)
+                self.draw_bottom_shimmer(t, 0x003355, 0x00E5FF)
+
             elif is_heating
-                # Heater is ON: Line 1 = "Pool:" / "Spa:", Line 2 = "[cur]° -> [target]°"
+                # Heater is ON: Line 1 = "Pool:" / "Spa:" + Steam/Flame (or Ready Sparkles)
                 text(1, 6, name, WHITE)
+
+                if is_ready
+                    self.draw_rising_steam(24, 3, 5, t, true)
+                    self.draw_ready_sparkles(t)
+                    self.draw_bottom_shimmer(t, 0x442200, 0xFFBB33)
+                else
+                    if is_spa
+                        self.draw_rising_steam(23, 3, 6, t, false)
+                    else
+                        self.draw_rising_steam(26, 2, 7, t, true)
+                    end
+                    self.draw_flame_large(44, 0, t)
+                    self.draw_bottom_shimmer(t, 0x331100, 0xFF6600)
+                end
+
+                # Line 2: "[cur]° -> [target]°" with animated flowing arrow
+                var s_cur = str(cur_temp) + "°"
+                var s_tgt = str(target_temp) + "°"
                 var x1 = 1
-                text(x1, 14, str(cur_temp) + "°", cur_color)
-                var x2 = x1 + (cur_temp >= 100 ? 18 : 14)
-                text(x2, 14, "->", WHITE)
-                var x3 = x2 + 12
-                text(x3, 14, str(target_temp) + "°", ORANGE)
-            else
-                # Heater & Chiller are OFF: keep temperature on the SAME line as text in WHITE
-                text(1, 10, (is_spa ? "Spa: " : "Pool: ") + str(cur_temp) + "°", WHITE)
+                text(x1, 14, s_cur, cur_color)
+
+                var w_cur = text_ink_width(s_cur)
+                var ax = x1 + w_cur + 2
+                self.draw_heat_arrow(ax, 9, t, is_ready)
+
+                var x3 = ax + 10
+                text(x3, 14, s_tgt, ORANGE)
             end
             return
         end
@@ -164,30 +383,35 @@ class PoolSpaMonitor
         # Case B: STANDARD MATRIX DISPLAY (32x8)
         # -------------------------------------------------------------
         if is_chilling
-            # Chiller is ON on 32x8:
-            # Top row: "P:[temp]°" (white text), with cyan indicator dot
-            # Bottom row (rows 3-7): "CHILL ON" in cool cyan
             text(1, 3, "P:" + str(cur_temp) + "°", WHITE)
-            pixel(30, 1, CYAN) # Cyan chiller indicator dot on top right
             self.draw_tiny(1, 3, "CHILL ON", CYAN)
+            # Twinkling 3x3 mini snowflake at top-right
+            var sf = (t / 240) % 2
+            self.px(30, 1, WHITE)
+            self.px(29, 1, sf == 0 ? CYAN : 0x0066AA)
+            self.px(31, 1, sf == 0 ? CYAN : 0x0066AA)
+            self.px(30, 0, sf == 1 ? CYAN : 0x0066AA)
+            self.px(30, 2, sf == 1 ? CYAN : 0x0066AA)
 
         elif is_heating
-            # Heater is ON on 32x8:
-            # Top row: "POOL" or "SPA" + orange heating dot
             text(1, 3, is_spa ? "SPA" : "POOL", WHITE)
-            pixel(30, 1, ORANGE)
+            # Mini animated flame (or ready sparkle) at top-right
+            var fl = (t / 120) % 3
+            if is_ready
+                self.px(30, 1, 0xFFFFCC)
+                self.px(29, 1, fl == 0 ? ORANGE : 0x663300)
+                self.px(31, 1, fl == 1 ? ORANGE : 0x663300)
+                self.px(30, 0, fl == 2 ? 0xFFCC33 : 0x663300)
+            else
+                self.px(30, 2, 0xFFFF88)
+                self.px(30, 1, ORANGE)
+                self.px(29 + fl, 0, 0xFF3300)
+            end
 
             # Bottom row (rows 3-7): 3x5 font "[cur]°->[target]°"
             var nx = self.draw_tiny(1, 3, str(cur_temp) + "°", cur_color)
-            nx = self.draw_tiny(nx, 3, "->", WHITE)
+            nx = self.draw_tiny(nx, 3, "->", (fl == 0) ? ORANGE : WHITE)
             self.draw_tiny(nx, 3, str(target_temp) + "°", ORANGE)
-
-        else
-            # Heater & Chiller are OFF:
-            # Keep on the SAME single line: "Pool [temp]°" or "Spa [temp]°" in WHITE
-            text(1, 6, is_spa ? "Spa" : "Pool", WHITE)
-            var temp_x = is_spa ? 16 : 20
-            text(temp_x, 6, str(cur_temp) + "°", WHITE)
         end
     end
 end
