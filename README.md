@@ -2,6 +2,14 @@
 
 A native on-device Berry script for [AWTRIX NG](https://github.com/Blueforcer/awtrix-ng) (Ulanzi TC001 / TC002 pixel clocks) that displays live Pool and Spa temperatures, target setpoints, and pump/heating statuses with Home Assistant integration via MQTT.
 
+> **[Launch Live Interactive Preview in Browser →](https://gosieg.github.io/awtrix-pool-spa/)** (switch between Spa Heating, Ready, Pool Heating & Chiller, and toggle 52×16 / 32×8)
+
+## Previews
+
+| Spa Heating | Target Reached (Ready) | Pool Chiller On |
+| :---: | :---: | :---: |
+| ![Spa Heating](docs/previews/spa_heating.gif) | ![Spa Ready](docs/previews/spa_ready.gif) | ![Pool Chiller](docs/previews/pool_chiller.gif) |
+
 ## Features
 
 - **Native Berry Script:** Runs locally on the clock hardware with zero network lag and smooth rendering (~40 FPS).
