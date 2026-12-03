@@ -1,7 +1,7 @@
 # @name Pool & Spa Monitor
 # @desc Live pool & spa heating/chiller display with animated pixel art
 # @author Assistant
-# @version 4.1
+# @version 4.2
 
 import json
 
@@ -17,6 +17,11 @@ class PoolSpaMonitor
     var spa_pump
     var spa_heat
 
+    # Interactive bubble burst overlay (buttons never change displayed data)
+    var bubble_start_ms
+    var bubble_side
+    var bubble_seed
+
     # Built-in 3x5 bitmap font for crisp two-line display on 8-pixel panels
     var font3x5
 
@@ -31,6 +36,10 @@ class PoolSpaMonitor
         self.spa_target = 100
         self.spa_pump = false
         self.spa_heat = false
+
+        self.bubble_start_ms = 0
+        self.bubble_side = 0
+        self.bubble_seed = 0
 
         # Bitmaps for 0-9, degree, arrow, dash, space, letters C, H, I, L, O, N (3 columns x 5 rows)
         self.font3x5 = {
@@ -111,6 +120,80 @@ class PoolSpaMonitor
 
     def duration()
         return 12000
+    end
+
+    def on_button(btn)
+        if btn == "left"
+            self.bubble_start_ms = now_ms()
+            self.bubble_side = -1
+            self.bubble_seed += 1
+            return true
+        elif btn == "select"
+            self.bubble_start_ms = now_ms()
+            self.bubble_side = 0
+            self.bubble_seed += 1
+            return true
+        elif btn == "right"
+            self.bubble_start_ms = now_ms()
+            self.bubble_side = 1
+            self.bubble_seed += 1
+            return true
+        end
+        return false
+    end
+
+    # Interactive rising bubble burst overlay (keeps live data intact)
+    def draw_bubbles(t, is_chilling)
+        if self.bubble_start_ms == 0 return end
+        var dt = t - self.bubble_start_ms
+        if dt < 0 || dt >= 2200
+            self.bubble_start_ms = 0
+            return
+        end
+
+        var w = width()
+        var h = height()
+        var count = (h >= 16) ? 9 : 5
+        var col_hi  = 0xFFFFFF
+        var col_mid = is_chilling ? 0x66EEFF : 0x33DDFF
+        var col_rim = is_chilling ? 0x0088CC : 0x00AADD
+
+        var x_min = 2
+        var x_span = w - 4
+        if self.bubble_side < 0
+            x_min = 2
+            x_span = (w / 2) - 3
+        elif self.bubble_side > 0
+            x_min = (w / 2) + 1
+            x_span = (w / 2) - 3
+        end
+        if x_span < 4 x_span = 4 end
+
+        for i : 0 .. (count - 1)
+            var delay = i * 110
+            if dt >= delay
+                var age = dt - delay
+                var life = 1200 + ((i * 137) % 450)
+                if age < life
+                    var bx = x_min + (((i * 19 + self.bubble_seed * 7) * 5) % x_span)
+                    var wobble = (((age / 160) + i) % 3) - 1
+                    bx += wobble
+                    var by = (h - 1) - ((age * (h + 2)) / life)
+
+                    if h >= 16 && (i % 3 == 0) && age < (life - 180)
+                        # 2x2 shimmering bubble
+                        self.px(bx,     by,     col_hi)
+                        self.px(bx + 1, by,     col_mid)
+                        self.px(bx,     by + 1, col_mid)
+                        self.px(bx + 1, by + 1, col_rim)
+                    else
+                        # 1x1 bright rising bubble
+                        var c = (age < life / 2) ? col_mid : col_hi
+                        self.px(bx, by, c)
+                    end
+                end
+            end
+        end
     end
 
     # -----------------------------------------------------------------
@@ -376,6 +459,7 @@ class PoolSpaMonitor
                 var x3 = ax + 10
                 text(x3, 14, s_tgt, ORANGE)
             end
+            self.draw_bubbles(t, is_chilling)
             return
         end
 
@@ -413,6 +497,7 @@ class PoolSpaMonitor
             nx = self.draw_tiny(nx, 3, "->", (fl == 0) ? ORANGE : WHITE)
             self.draw_tiny(nx, 3, str(target_temp) + "°", ORANGE)
         end
+        self.draw_bubbles(t, is_chilling)
     end
 end
 

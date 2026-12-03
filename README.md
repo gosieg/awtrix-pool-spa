@@ -22,6 +22,7 @@ A native on-device Berry script for [AWTRIX NG](https://github.com/Blueforcer/aw
   - **Target Reached (Ready):** Current temperature turns **Orange**, paired with twinkling golden sparkles and warm rising steam.
   - **Pool Chiller On:** Cool cyan status with a twinkling/rotating pixel snowflake, drifting frost flakes, and an icy cyan bottom shimmer.
 - **12s Display Duration:** Gives plenty of time to read live heating/chilling progress in rotation.
+- **Playful Bubble Overlay (v4.2):** Pressing **Left**, **Select**, or **Right** triggers a directional rising bubble burst overlaid on the display without changing any live temperature data, while keeping the rotary **Knob** global.
 
 ---
 

@@ -103,6 +103,11 @@
         <button data-mode="pool_chill" class="mode-btn">Pool Chiller</button>
       </div>
       <div class="btn-group">
+        <button id="btn-left">&lt; Left</button>
+        <button id="btn-select" style="background:linear-gradient(135deg,#0088cc,#00bbff);border-color:#33ddff;color:#051018;font-weight:700;">● Select (Bubbles)</button>
+        <button id="btn-right">Right &gt;</button>
+      </div>
+      <div class="btn-group">
         <button data-res="large" class="res-btn active">52×16</button>
         <button data-res="small" class="res-btn">32×8</button>
       </div>
@@ -141,6 +146,42 @@
 
     let mode = 'spa_heat', isLarge = true;
     let W = 52, H = 16, fb = new Uint32Array(W * H);
+    let bubbleStartMs = 0, bubbleSide = 0, bubbleSeed = 0;
+
+    function triggerBubbles(side) {
+      bubbleStartMs = performance.now();
+      bubbleSide = side;
+      bubbleSeed++;
+    }
+
+    function draw_bubbles(t, is_chilling) {
+      if (bubbleStartMs === 0) return;
+      const dt = t - bubbleStartMs;
+      if (dt < 0 || dt >= 2200) { bubbleStartMs = 0; return; }
+      const count = H >= 16 ? 9 : 5;
+      const col_hi = 0xFFFFFF, col_mid = is_chilling ? 0x66EEFF : 0x33DDFF, col_rim = is_chilling ? 0x0088CC : 0x00AADD;
+      let x_min = 2, x_span = W - 4;
+      if (bubbleSide < 0) { x_min = 2; x_span = Math.floor(W / 2) - 3; }
+      else if (bubbleSide > 0) { x_min = Math.floor(W / 2) + 1; x_span = Math.floor(W / 2) - 3; }
+      if (x_span < 4) x_span = 4;
+      for (let i = 0; i < count; i++) {
+        const delay = i * 110;
+        if (dt >= delay) {
+          const age = dt - delay, life = 1200 + ((i * 137) % 450);
+          if (age < life) {
+            let bx = x_min + (((i * 19 + bubbleSeed * 7) * 5) % x_span);
+            bx += ((Math.floor(age / 160) + i) % 3) - 1;
+            const by = (H - 1) - Math.floor((age * (H + 2)) / life);
+            if (H >= 16 && (i % 3 === 0) && age < (life - 180)) {
+              px(bx, by, col_hi); px(bx + 1, by, col_mid);
+              px(bx, by + 1, col_mid); px(bx + 1, by + 1, col_rim);
+            } else {
+              px(bx, by, age < life / 2 ? col_mid : col_hi);
+            }
+          }
+        }
+      }
+    }
 
     function clear() { fb.fill(0); }
     function px(x, y, col) {
@@ -328,6 +369,7 @@
           draw_tiny(nx, 3, s.tgt + "°", ORANGE);
         }
       }
+      draw_bubbles(t, s.is_chilling);
       paintCanvas();
       requestAnimationFrame(renderFrame);
     }
@@ -345,6 +387,9 @@
       document.getElementById('phase-badge').textContent = isLarge ? '52×16 · Ulanzi TC002' : '32×8 · Ulanzi TC001';
     }
     document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => { mode = b.dataset.mode; updateUI(); }));
+    document.getElementById('btn-left').addEventListener('click', () => triggerBubbles(-1));
+    document.getElementById('btn-select').addEventListener('click', () => triggerBubbles(0));
+    document.getElementById('btn-right').addEventListener('click', () => triggerBubbles(1));
     document.querySelectorAll('.res-btn').forEach(b => b.addEventListener('click', () => {
       isLarge = b.dataset.res === 'large'; W = isLarge ? 52 : 32; H = isLarge ? 16 : 8; fb = new Uint32Array(W * H); updateUI();
     }));
