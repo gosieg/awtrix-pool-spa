@@ -119,6 +119,9 @@ class PoolSpaMonitor
     end
 
     def duration()
+        if self.bubble_start_ms > 0
+            return 20000
+        end
         return 12000
     end
 
